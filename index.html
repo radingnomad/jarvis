@@ -15,7 +15,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:#e6faff;font-family:Arial,Helvetica,sans-serif}
-body{min-height:100svh;display:flex;justify-content:center;overflow-x:hidden}
+body{min-height:100svh;display:flex;align-items:flex-start;justify-content:center;overflow-x:hidden}
 button{font:inherit;color:inherit}
 .app{
   position:relative;width:min(100%,390px);min-height:100svh;overflow:hidden;
@@ -205,6 +205,12 @@ for(let i=0;i<24;i++){
  p.style.setProperty('--drift',((Math.random()-.5)*55)+'px');
  holder.appendChild(p);
 }
+function fit(){
+  app.style.zoom=1;app.style.minHeight='0';
+  const z=Math.min(1,window.innerHeight/app.scrollHeight);
+  app.style.zoom=z;app.style.minHeight=(window.innerHeight/z)+'px';
+}
+window.addEventListener('resize',fit);fit();
 </script>
 </body>
 </html>
