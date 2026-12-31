@@ -88,6 +88,15 @@ button{font:inherit;color:inherit}
 @keyframes micGlow{50%{box-shadow:0 0 0 7px rgba(0,166,255,.12),0 0 0 13px rgba(20,175,255,.18),0 0 35px rgba(0,205,255,.8)}}
 @media(min-height:780px){.statusrow{margin-top:14px}.tap-hint{margin-bottom:22px}.mic-area{height:190px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+/* fit any phone */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{height:100%;min-height:0;overflow:hidden}
+body{display:block;min-height:0;position:relative}
+.app{position:absolute;top:0;left:50%;width:390px;min-height:0;height:auto;transform-origin:top center}
+.statusrow{grid-template-columns:86px minmax(0,1fr) 86px;margin-top:6px}
+.tap-hint{margin-bottom:14px}.mic-area{height:160px}
+.brand{font-size:22px;letter-spacing:4px}.subbrand{letter-spacing:.8px}
 </style>
 </head>
 <body>
@@ -125,13 +134,13 @@ button{font:inherit;color:inherit}
   </section>
 
   <nav class="actions">
-    <button class="action" id="voiceAction"><span class="ico">♩</span>Voice mode</button>
+    <button class="action" id="voiceAction"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>Voice mode</button>
     <button class="action" onclick="showNotice('Chat interface is ready for integration.')"><span class="ico">▢</span>Chat</button>
     <button class="action" onclick="showNotice('History panel is ready for integration.')"><span class="ico">◷</span>History</button>
   </nav>
 
   <section class="mic-area">
-    <button class="mic-button" id="micButton" aria-label="Tap to speak">♩</button>
+    <button class="mic-button" id="micButton" aria-label="Tap to speak"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <div class="mic-caption" id="micCaption">Tap to speak or say “Jarvis”</div>
   </section>
 
@@ -206,11 +215,10 @@ for(let i=0;i<24;i++){
  holder.appendChild(p);
 }
 function fit(){
-  app.style.zoom=1;app.style.minHeight='0';
-  const z=Math.min(1,window.innerHeight/app.scrollHeight);
-  app.style.zoom=z;app.style.minHeight=(window.innerHeight/z)+'px';
+  const s=Math.min(window.innerWidth/390,window.innerHeight/app.offsetHeight);
+  app.style.transform='translateX(-50%) scale('+s+')';
 }
-window.addEventListener('resize',fit);fit();
+window.addEventListener('resize',fit);window.addEventListener('load',fit);fit();
 </script>
 </body>
 </html>
