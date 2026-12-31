@@ -106,7 +106,7 @@ body{display:block;min-height:0;position:relative}
   <header class="header">
     <button class="hud-btn" aria-label="Menu" onclick="showNotice('Navigation menu is ready for integration.')">☰</button>
     <div class="brand">J.A.R.V.I.S.<div class="subbrand">JUST A RATHER VERY INTELLIGENT SYSTEM</div></div>
-    <button class="hud-btn" aria-label="Settings" onclick="showNotice('Settings panel is ready for integration.')">⚙</button>
+    <button class="hud-btn" aria-label="Settings" onclick="setKey()">⚙</button>
   </header>
 
   <section class="statusrow">
@@ -174,16 +174,30 @@ function speak(text){
   if(!window.speechSynthesis){setTimeout(()=>setMode('idle'),3000);return}
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.pitch=.85;
+  const v=speechSynthesis.getVoices().find(v=>/en[-_]GB/i.test(v.lang)&&/male|rjs|gbd/i.test(v.name)&&!/female/i.test(v.name));
+  if(v)u.voice=v;
   u.onend=u.onerror=()=>{setMode('idle');sub(text)};
   speechSynthesis.speak(u);
 }
-function reply(q){
-  q=q.toLowerCase();
-  if(q.includes('time'))return 'It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+', Sara.';
-  if(q.includes('date')||q.includes('day'))return 'Today is '+new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'.';
-  if(/\b(hello|hi|hey)\b/.test(q))return 'Hello, Sara. How can I help?';
-  if(q.includes('who are you'))return 'I am Jarvis, your personal assistant.';
-  return 'You said: '+q+'. My thinking brain is not connected yet.';
+const memory=[];
+function setKey(){
+  const k=prompt('Paste your Groq API key. It stays on this phone.',localStorage.getItem('gk')||'');
+  if(k!==null){localStorage.setItem('gk',k.trim());sub(k.trim()?'Brain key saved.':'Brain key removed.')}
+}
+async function answer(q){
+  if(/^what('s| is)? ?(the )?time( is it)?\??$/i.test(q))return speak('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+', Sara.');
+  const key=localStorage.getItem('gk');
+  if(!key)return speak('Please tap the settings button and add my brain key.');
+  memory.push({role:'user',content:q});
+  try{
+    const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
+      body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:700,
+        messages:[{role:'system',content:'You are Jarvis, a calm, witty, polite assistant for Sara. You are speaking aloud, so answer in one to three short sentences of plain text. Today is '+new Date().toDateString()+'. You cannot browse the web or control the phone; say so if asked.'},...memory.slice(-8)]})});
+    if(!r.ok)throw r.status;
+    const t=(await r.json()).choices[0].message.content;
+    memory.push({role:'assistant',content:t});speak(t);
+  }catch(e){memory.pop();speak(e===401?'My brain key was rejected. Please check it in settings.':e===429?'I have reached the free limit. Try again shortly.':'I could not reach my brain. Please check the internet.')}
 }
 function listen(){
   if(rec){rec.abort();return}
@@ -191,7 +205,7 @@ function listen(){
   if(!SR){speak('Voice input does not work in this browser. Please open me in Chrome.');return}
   rec=new SR();rec.lang='en-IN';let heard=false;
   setMode('idle');document.getElementById('micCaption').textContent='Listening…';sub('Go ahead.');
-  rec.onresult=e=>{heard=true;const q=e.results[0][0].transcript;setMode('thinking');sub(q);setTimeout(()=>speak(reply(q)),900)};
+  rec.onresult=e=>{heard=true;const q=e.results[0][0].transcript;setMode('thinking');sub(q);answer(q)};
   rec.onerror=e=>{if(e.error==='not-allowed'){heard=true;setMode('idle');sub('Please allow microphone access.')}};
   rec.onend=()=>{rec=null;if(!heard)setMode('idle')};
   rec.start();
