@@ -135,8 +135,8 @@ body{display:block;min-height:0;position:relative}
 
   <nav class="actions">
     <button class="action" id="voiceAction"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>Voice mode</button>
-    <button class="action" onclick="showNotice('Chat interface is ready for integration.')"><span class="ico">▢</span>Chat</button>
-    <button class="action" onclick="showNotice('History panel is ready for integration.')"><span class="ico">◷</span>History</button>
+    <button class="action" onclick="openPanel(true)"><span class="ico">▢</span>Chat</button>
+    <button class="action" onclick="openPanel(false)"><span class="ico">◷</span>History</button>
   </nav>
 
   <section class="mic-area">
@@ -173,13 +173,15 @@ function speak(text){
   document.getElementById('micCaption').textContent='Speaking…';
   if(!window.speechSynthesis){setTimeout(()=>setMode('idle'),3000);return}
   speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.pitch=.85;
-  const v=speechSynthesis.getVoices().find(v=>/en[-_]GB/i.test(v.lang)&&/male|rjs|gbd/i.test(v.name)&&!/female/i.test(v.name));
+  const u=new SpeechSynthesisUtterance(text),[,lang,pitch,rate]=voiceNow();
+  u.lang=lang;u.pitch=pitch;u.rate=rate;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')===lang);
   if(v)u.voice=v;
   u.onend=u.onerror=()=>{setMode('idle');sub(text)};
   speechSynthesis.speak(u);
 }
-const memory=[];
+const memory=JSON.parse(localStorage.getItem('log')||'[]');
+function save(){localStorage.setItem('log',JSON.stringify(memory.slice(-100)));render()}
 function setKey(){
   const k=prompt('Paste your Groq API key. It stays on this phone.',localStorage.getItem('gk')||'');
   if(k!==null){localStorage.setItem('gk',k.trim());sub(k.trim()?'Brain key saved.':'Brain key removed.')}
@@ -188,15 +190,19 @@ async function answer(q){
   if(/^what('s| is)? ?(the )?time( is it)?\??$/i.test(q))return speak('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+', Sara.');
   const key=localStorage.getItem('gk');
   if(!key)return speak('Please tap the settings button and add my brain key.');
+  let facts=JSON.parse(localStorage.getItem('facts')||'[]');
+  if(/^forget everything[.!]?$/i.test(q)){localStorage.removeItem('facts');memory.length=0;save();return speak('Done. I have forgotten everything.')}
   memory.push({role:'user',content:q});
   try{
     const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:700,
-        messages:[{role:'system',content:'You are Jarvis, a calm, witty, polite assistant for Sara. You are speaking aloud, so answer in one to three short sentences of plain text. Today is '+new Date().toDateString()+'. You cannot browse the web or control the phone; say so if asked.'},...memory.slice(-8)]})});
+        messages:[{role:'system',content:'You are Jarvis, a calm, witty, polite assistant for Sara. You are speaking aloud, so answer in one to three short sentences of plain text. Today is '+new Date().toDateString()+'. You cannot browse the web or control the phone; say so if asked. Things you remember about the user: '+(facts.join('; ')||'nothing yet')+'. If the latest message shares a lasting fact about the user or asks you to remember something, add a final line starting with REMEMBER: and the fact. Never save passwords or keys.'},...memory.slice(-12)]})});
     if(!r.ok)throw r.status;
-    const t=(await r.json()).choices[0].message.content;
-    memory.push({role:'assistant',content:t});speak(t);
+    let t=(await r.json()).choices[0].message.content;
+    t=t.replace(/^\s*REMEMBER:\s*(.+)$/gim,(m,f)=>{facts.push(f.trim());return ''}).trim()||'I will remember that.';
+    localStorage.setItem('facts',JSON.stringify([...new Set(facts)].slice(-100)));
+    memory.push({role:'assistant',content:t});save();speak(t);
   }catch(e){memory.pop();speak(e===401?'My brain key was rejected. Please check it in settings.':e===429?'I have reached the free limit. Try again shortly.':'I could not reach my brain. Please check the internet.')}
 }
 function listen(){
@@ -233,6 +239,25 @@ function fit(){
   app.style.transform='translateX(-50%) scale('+s+')';
 }
 window.addEventListener('resize',fit);window.addEventListener('load',fit);fit();
+const VOICES=[['Original','en-GB',.85,1],['British, deep','en-GB',.6,.95],['British, slow and calm','en-GB',.8,.85],['Australian, deep','en-AU',.65,.95],['American, deep','en-US',.6,.95],['Indian, deep','en-IN',.65,.95]];
+const voiceNow=()=>VOICES[+localStorage.getItem('vo')||0]||VOICES[0];
+const menuBtn=document.querySelector('[aria-label*="enu"]');
+menuBtn.onclick=()=>{localStorage.setItem('vo',((+localStorage.getItem('vo')||0)+1)%VOICES.length);speak('Voice: '+voiceNow()[0]+'. At your service, Sara.')};
+const panel=document.createElement('div');
+panel.style.cssText='position:fixed;inset:0;z-index:99;background:#020914;color:#e6f6ff;display:none;flex-direction:column;padding:12px;gap:10px;box-sizing:border-box;font:15px sans-serif';
+const st='background:#062440;color:#e6f6ff;border:1px solid #1b86c9;border-radius:10px;padding:10px 14px;font:inherit';
+panel.innerHTML=`<div style="display:flex;justify-content:space-between"><button id="pClose" style="${st}">Back</button><button id="pClear" style="${st}">Clear</button></div><div id="pLog" style="flex:1;overflow:auto"></div><form id="pForm" style="display:flex;gap:8px"><input id="pIn" placeholder="Type to Jarvis" style="${st};flex:1;min-width:0"><button style="${st}">Send</button></form>`;
+document.body.appendChild(panel);
+const $=id=>document.getElementById(id);
+function render(){
+  $('pLog').replaceChildren(...memory.map(m=>{const d=document.createElement('div'),me=m.role==='user';d.textContent=m.content;
+    d.style.cssText='margin:8px 0;padding:10px;border-radius:12px;white-space:pre-wrap;'+(me?'margin-left:40px;background:#12395a':'margin-right:40px;background:#071c30');return d}));
+  $('pLog').scrollTop=$('pLog').scrollHeight;
+}
+function openPanel(chat){panel.style.display='flex';$('pForm').style.display=chat?'flex':'none';$('pClear').style.visibility=chat?'hidden':'visible';render()}
+$('pClose').onclick=()=>panel.style.display='none';
+$('pClear').onclick=()=>{memory.length=0;save()};
+$('pForm').onsubmit=e=>{e.preventDefault();const q=$('pIn').value.trim();if(!q)return;$('pIn').value='';setMode('thinking');answer(q);render()};
 </script>
 </body>
 </html>
