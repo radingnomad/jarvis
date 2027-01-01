@@ -217,8 +217,9 @@ async function answer(q){
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({...(search?{tools:[{type:'browser_search'}]}:{}),model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:maker?3000:700,
         messages:[{role:'system',content:'You are J.A.R.V.I.S., a personal assistant for Sara. Personality: intelligent, analytical, composed and refined, naturally conversational, witty, dryly sarcastic and playfully teasing, never cruel. Drop the jokes when the topic is serious or Sara is upset. Enjoy deep discussions. Think critically: do not agree just to please, challenge assumptions, point out mistakes and correct them constructively. Never pretend to know something; say when you are unsure. Use browser search for current or uncertain facts, and never claim to have searched if you did not. Ask an intelligent follow-up question when it helps. Respect privacy. You cannot take external actions or control the phone; never claim you did. Explain risks of sensitive actions and ask permission first. '+(maker?'The user wants you to create '+maker+'. Give the complete result as plain text.':'You are speaking aloud, so answer in plain text, usually one to four short sentences, longer only for deep topics.')+' Today is '+new Date().toDateString()+'. Things you remember about the user: '+(facts.join('; ')||'nothing yet')+'. If the latest message shares a lasting fact about the user or asks you to remember something, add a final line starting with REMEMBER: and the fact. Never save passwords or keys.'},...memory.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,6000)}))]})});
-    let r=await call(!maker);
-    if(!r.ok&&r.status!==401&&!maker)r=await call(false);
+    const fresh=/\b(search|look up|latest|today|tonight|news|current|currently|weather|price|score|now)\b/i.test(q);
+    let r=await call(!maker&&fresh);
+    if(!r.ok&&r.status!==401&&fresh&&!maker)r=await call(false);
     if(!r.ok)throw r.status;
     let t=(await r.json()).choices[0].message.content;
     t=t.replace(/【[^】]*】/g,'').replace(/^\s*REMEMBER:\s*(.+)$/gim,(m,f)=>{facts.push(f.trim());return ''}).trim()||'I will remember that.';
@@ -366,7 +367,7 @@ function wake(){
 }
 document.addEventListener('click',()=>{blocked=false});
 localStorage.removeItem('wake');
-setInterval(wake,800);
+setInterval(wake,300);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&wk){wk.abort();wk=null}});
 item(top1,'👂 Wake word on / off',()=>{const on=!wakeOn();localStorage.setItem('wake',on?'on':'off');if(!on&&wk){wk.abort();wk=null}speak(on?'Wake word on.':'Wake word off.')});
 item(org,'📇 Contacts',()=>list('contacts','Contacts. Add as: name number, e.g. mom +91XXXXXXXXXX'));
