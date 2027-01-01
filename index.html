@@ -187,7 +187,25 @@ function setKey(){
   const k=prompt('Paste your Groq API key. It stays on this phone.',localStorage.getItem('gk')||'');
   if(k!==null){localStorage.setItem('gk',k.trim());sub(k.trim()?'Brain key saved.':'Brain key removed.')}
 }
+function act(q){
+  const m=q.match(/^(?:please )?(call|message|text|sms|whatsapp)\s+(?:to )?(.+?)(?:\s+(?:saying|that says|that)\s+(.+?))?[.!?]?$/i);
+  if(!m)return false;
+  const [,verb,who,text='']=m, c=store('contacts',[]).find(x=>x.toLowerCase().startsWith(who.toLowerCase()+' '));
+  if(!c){speak('I do not have a number for '+who+'. Add it under Contacts in the menu.');return true}
+  let n=c.slice(who.length).replace(/[^\d+]/g,'');
+  const v=verb.toLowerCase(), wa=n.replace('+','');
+  const url=v==='call'?'tel:'+n:v==='whatsapp'?'https://wa.me/'+(wa.length===10?'91'+wa:wa)+'?text='+encodeURIComponent(text):'sms:'+n+'?body='+encodeURIComponent(text);
+  document.getElementById('act')?.remove();
+  const box=document.createElement('div');box.id='act';
+  box.style.cssText='position:fixed;left:16px;right:16px;bottom:24px;z-index:100;display:flex;gap:8px';
+  const st='padding:16px;font:600 16px sans-serif;color:#e6f6ff;background:#0a4a7a;border:1px solid #39dfff;border-radius:12px;text-align:center;text-decoration:none';
+  const a=document.createElement('a');a.href=url;a.textContent=(v==='call'?'Call ':'Open message to ')+who;a.style.cssText=st+';flex:1';a.onclick=()=>box.remove();
+  const x=document.createElement('button');x.textContent='Cancel';x.style.cssText=st;x.onclick=()=>box.remove();
+  box.append(a,x);document.body.appendChild(box);
+  speak('Ready. Tap the button to confirm.');return true;
+}
 async function answer(q){
+  if(act(q))return;
   if(/^what('s| is)? ?(the )?time( is it)?\??$/i.test(q))return speak('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+', Sara.');
   const key=localStorage.getItem('gk');
   if(!key)return speak('Please tap the settings button and add my brain key.');
@@ -351,6 +369,7 @@ localStorage.removeItem('wake');
 setInterval(wake,800);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&wk){wk.abort();wk=null}});
 item(top1,'👂 Wake word on / off',()=>{const on=!wakeOn();localStorage.setItem('wake',on?'on':'off');if(!on&&wk){wk.abort();wk=null}speak(on?'Wake word on.':'Wake word off.')});
+item(org,'📇 Contacts',()=>list('contacts','Contacts. Add as: name number, e.g. mom +91XXXXXXXXXX'));
 </script>
 </body>
 </html>
