@@ -204,8 +204,19 @@ function act(q){
   box.append(a,x);document.body.appendChild(box);
   speak('Ready. Tap the button to confirm.');return true;
 }
+function draw(p){
+  openPanel(true);
+  const img=document.createElement('img'),msg=document.createElement('p');
+  msg.textContent='Drawing… this can take a little while.';img.alt=p;img.style.cssText='width:100%;border-radius:12px';
+  img.onload=()=>{msg.textContent='Long-press the picture to save it.';speak('Your picture is ready.')};
+  img.onerror=()=>{msg.textContent='The free image service did not respond. Try again in a minute.';setMode('idle')};
+  img.src='https://image.pollinations.ai/prompt/'+encodeURIComponent(p)+'?width=768&height=768&seed='+Date.now()%100000;
+  document.getElementById('pLog').replaceChildren(msg,img);
+}
 async function answer(q){
   if(act(q))return;
+  const pic=q.match(/^(?:please )?(?:draw|(?:generate|create|make)(?: me)? (?:an? )?(?:image|picture|photo) of)\s+(.+)$/i);
+  if(pic||maker==='image')return draw(pic?pic[1]:q);
   if(/^what('s| is)? ?(the )?time( is it)?\??$/i.test(q))return speak('It is '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+', Sara.');
   const key=localStorage.getItem('gk');
   if(!key)return speak('Please tap the settings button and add my brain key.');
@@ -281,7 +292,7 @@ function render(){
 function openPanel(chat){panel.style.display='flex';$('pForm').style.display=chat?'flex':'none';$('pClear').style.visibility=chat?'hidden':'visible';render()}
 $('pClose').onclick=()=>{panel.style.display='none';maker=''};
 $('pClear').onclick=()=>{memory.length=0;save()};
-$('pForm').onsubmit=e=>{e.preventDefault();const q=$('pIn').value.trim();if(!q)return;$('pIn').value='';setMode('thinking');answer(q);render()};
+$('pForm').onsubmit=e=>{e.preventDefault();const q=$('pIn').value.trim();if(!q)return;$('pIn').value='';setMode('thinking');answer(q);if(maker!=='image')render()};
 let maker='';
 const store=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
@@ -329,7 +340,7 @@ item(top1,'✨ New Chat',newChat);
 item(top1,'🗄️ Archived Chats',archives);
 item(top1,'🧠 Memory',()=>list('facts','What I remember'));
 const cr=section('CREATE');
-item(cr,'🎨 Image Generation (soon)',()=>alert('Not connected yet. It needs an image service.'));
+item(cr,'🎨 Image Generation',()=>chat('image','Describe the picture'));
 item(cr,'🖌️ Image Editing (soon)',()=>alert('Not connected yet. It needs an image service.'));
 item(cr,'💻 Code Generation',()=>chat('code','Describe the code you want'));
 item(cr,'📄 Document Creation',()=>chat('document','Describe the document'));
