@@ -194,13 +194,15 @@ async function answer(q){
   if(/^forget everything[.!]?$/i.test(q)){localStorage.removeItem('facts');localStorage.removeItem('arch');memory.length=0;save();return speak('Done. I have forgotten everything.')}
   memory.push({role:'user',content:q});
   try{
-    const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',
+    const call=search=>fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
-      body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:maker?3000:700,
-        messages:[{role:'system',content:'You are Jarvis, a calm, witty, polite assistant for Sara. '+(maker?'The user wants you to create '+maker+'. Give the complete result as plain text.':'You are speaking aloud, so answer in one to three short sentences of plain text.')+' Today is '+new Date().toDateString()+'. You cannot browse the web or control the phone; say so if asked. Things you remember about the user: '+(facts.join('; ')||'nothing yet')+'. If the latest message shares a lasting fact about the user or asks you to remember something, add a final line starting with REMEMBER: and the fact. Never save passwords or keys.'},...memory.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,6000)}))]})});
+      body:JSON.stringify({...(search?{tools:[{type:'browser_search'}]}:{}),model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:maker?3000:700,
+        messages:[{role:'system',content:'You are J.A.R.V.I.S., a personal assistant for Sara. Personality: intelligent, analytical, composed and refined, naturally conversational, witty, dryly sarcastic and playfully teasing, never cruel. Drop the jokes when the topic is serious or Sara is upset. Enjoy deep discussions. Think critically: do not agree just to please, challenge assumptions, point out mistakes and correct them constructively. Never pretend to know something; say when you are unsure. Use browser search for current or uncertain facts, and never claim to have searched if you did not. Ask an intelligent follow-up question when it helps. Respect privacy. You cannot take external actions or control the phone; never claim you did. Explain risks of sensitive actions and ask permission first. '+(maker?'The user wants you to create '+maker+'. Give the complete result as plain text.':'You are speaking aloud, so answer in plain text, usually one to four short sentences, longer only for deep topics.')+' Today is '+new Date().toDateString()+'. Things you remember about the user: '+(facts.join('; ')||'nothing yet')+'. If the latest message shares a lasting fact about the user or asks you to remember something, add a final line starting with REMEMBER: and the fact. Never save passwords or keys.'},...memory.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,6000)}))]})});
+    let r=await call(!maker);
+    if(!r.ok&&r.status!==401&&!maker)r=await call(false);
     if(!r.ok)throw r.status;
     let t=(await r.json()).choices[0].message.content;
-    t=t.replace(/^\s*REMEMBER:\s*(.+)$/gim,(m,f)=>{facts.push(f.trim());return ''}).trim()||'I will remember that.';
+    t=t.replace(/【[^】]*】/g,'').replace(/^\s*REMEMBER:\s*(.+)$/gim,(m,f)=>{facts.push(f.trim());return ''}).trim()||'I will remember that.';
     localStorage.setItem('facts',JSON.stringify([...new Set(facts)].slice(-100)));
     memory.push({role:'assistant',content:t});save();speak(maker?'It is ready on your screen.':t);
   }catch(e){memory.pop();speak(e===401?'My brain key was rejected. Please check it in settings.':e===429?'I have reached the free limit. Try again shortly.':'I could not reach my brain. Please check the internet.')}
@@ -323,6 +325,8 @@ item(ab,'ℹ️ About JARVIS',()=>{openPanel(false);$('pClear').style.visibility
 item(nav,'✕ Close',()=>{});
 drawer.onclick=e=>{if(e.target===drawer)shut()};
 menuBtn.onclick=()=>{drawer.style.visibility='visible';nav.style.transform='none'};
+const todo=store('tasks',[]);
+if(todo.length)sub('You have '+todo.length+(todo.length>1?' tasks':' task')+' waiting. Shall we pretend they do not exist?');
 </script>
 </body>
 </html>
