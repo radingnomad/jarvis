@@ -191,18 +191,18 @@ async function answer(q){
   const key=localStorage.getItem('gk');
   if(!key)return speak('Please tap the settings button and add my brain key.');
   let facts=JSON.parse(localStorage.getItem('facts')||'[]');
-  if(/^forget everything[.!]?$/i.test(q)){localStorage.removeItem('facts');memory.length=0;save();return speak('Done. I have forgotten everything.')}
+  if(/^forget everything[.!]?$/i.test(q)){localStorage.removeItem('facts');localStorage.removeItem('arch');memory.length=0;save();return speak('Done. I have forgotten everything.')}
   memory.push({role:'user',content:q});
   try{
     const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
-      body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:700,
-        messages:[{role:'system',content:'You are Jarvis, a calm, witty, polite assistant for Sara. You are speaking aloud, so answer in one to three short sentences of plain text. Today is '+new Date().toDateString()+'. You cannot browse the web or control the phone; say so if asked. Things you remember about the user: '+(facts.join('; ')||'nothing yet')+'. If the latest message shares a lasting fact about the user or asks you to remember something, add a final line starting with REMEMBER: and the fact. Never save passwords or keys.'},...memory.slice(-12)]})});
+      body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'low',max_completion_tokens:maker?3000:700,
+        messages:[{role:'system',content:'You are Jarvis, a calm, witty, polite assistant for Sara. '+(maker?'The user wants you to create '+maker+'. Give the complete result as plain text.':'You are speaking aloud, so answer in one to three short sentences of plain text.')+' Today is '+new Date().toDateString()+'. You cannot browse the web or control the phone; say so if asked. Things you remember about the user: '+(facts.join('; ')||'nothing yet')+'. If the latest message shares a lasting fact about the user or asks you to remember something, add a final line starting with REMEMBER: and the fact. Never save passwords or keys.'},...memory.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,6000)}))]})});
     if(!r.ok)throw r.status;
     let t=(await r.json()).choices[0].message.content;
     t=t.replace(/^\s*REMEMBER:\s*(.+)$/gim,(m,f)=>{facts.push(f.trim());return ''}).trim()||'I will remember that.';
     localStorage.setItem('facts',JSON.stringify([...new Set(facts)].slice(-100)));
-    memory.push({role:'assistant',content:t});save();speak(t);
+    memory.push({role:'assistant',content:t});save();speak(maker?'It is ready on your screen.':t);
   }catch(e){memory.pop();speak(e===401?'My brain key was rejected. Please check it in settings.':e===429?'I have reached the free limit. Try again shortly.':'I could not reach my brain. Please check the internet.')}
 }
 function listen(){
@@ -251,13 +251,78 @@ document.body.appendChild(panel);
 const $=id=>document.getElementById(id);
 function render(){
   $('pLog').replaceChildren(...memory.map(m=>{const d=document.createElement('div'),me=m.role==='user';d.textContent=m.content;
-    d.style.cssText='margin:8px 0;padding:10px;border-radius:12px;white-space:pre-wrap;'+(me?'margin-left:40px;background:#12395a':'margin-right:40px;background:#071c30');return d}));
+    d.style.cssText='margin:8px 0;padding:10px;border-radius:12px;white-space:pre-wrap;'+(me?'margin-left:40px;background:#12395a':'margin-right:40px;background:#071c30');if(!me){const c=document.createElement('button');c.textContent='Copy';c.style.cssText='display:block;margin-top:8px;background:none;color:#5fd8ff;border:0;padding:0';c.onclick=()=>navigator.clipboard.writeText(m.content).then(()=>c.textContent='Copied');d.appendChild(c)}return d}));
   $('pLog').scrollTop=$('pLog').scrollHeight;
 }
 function openPanel(chat){panel.style.display='flex';$('pForm').style.display=chat?'flex':'none';$('pClear').style.visibility=chat?'hidden':'visible';render()}
-$('pClose').onclick=()=>panel.style.display='none';
+$('pClose').onclick=()=>{panel.style.display='none';maker=''};
 $('pClear').onclick=()=>{memory.length=0;save()};
 $('pForm').onsubmit=e=>{e.preventDefault();const q=$('pIn').value.trim();if(!q)return;$('pIn').value='';setMode('thinking');answer(q);render()};
+let maker='';
+const store=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const drawer=document.createElement('div');
+drawer.style.cssText='position:fixed;inset:0;z-index:98;background:#000a;visibility:hidden';
+const nav=document.createElement('nav');
+nav.style.cssText='width:80%;max-width:320px;height:100%;overflow:auto;box-sizing:border-box;padding:18px 12px 40px;background:#04111f;border-right:2px solid #1b86c9;box-shadow:0 0 24px #168dff88;transform:translateX(-100%);transition:transform .25s;color:#e6f6ff;font:15px sans-serif';
+drawer.appendChild(nav);document.body.appendChild(drawer);
+function shut(){nav.style.transform='translateX(-100%)';drawer.style.visibility='hidden'}
+function section(title,open){const d=document.createElement('details');d.open=!!open;
+  d.innerHTML=`<summary style="padding:12px 4px;color:#5fd8ff;letter-spacing:2px;font-size:12px">${title}</summary>`;nav.appendChild(d);return d}
+function item(d,label,run){const b=document.createElement('button');b.textContent=label;
+  b.style.cssText='display:block;width:100%;text-align:left;margin-bottom:8px;padding:12px;font:inherit;color:#e6f6ff;background:#062440;border:1px solid #1b86c9;border-radius:10px;box-shadow:0 0 8px #168dff44';
+  b.onclick=()=>{shut();run()};d.appendChild(b)}
+function chat(mode,hint){maker=mode;openPanel(true);$('pIn').placeholder=hint||'Type to Jarvis'}
+function newChat(){if(memory.length){const a=store('arch',[]);a.unshift({d:new Date().toLocaleString(),m:memory.slice()});put('arch',a.slice(0,20))}memory.length=0;save();chat('')}
+function archives(){const a=store('arch',[]);if(!a.length)return alert('No archived chats yet.');
+  const n=+prompt('Open which chat?\n'+a.map((c,i)=>(i+1)+'. '+c.d+' - '+c.m[0].content.slice(0,30)).join('\n'));
+  if(a[n-1]){const old=a.splice(n-1,1)[0];put('arch',a);newChat();memory.push(...old.m);save()}}
+function list(key,title){const l=store(key,[]);
+  const t=prompt(title+'\n'+(l.map((x,i)=>(i+1)+'. '+x).join('\n')||'(empty)')+'\n\nType something to add, or a number to remove:');
+  if(!t||!t.trim())return;if(/^\d+$/.test(t))l.splice(t-1,1);else l.push(t.trim());put(key,l);list(key,title)}
+const about=`J.A.R.V.I.S. - Just A Rather Very Intelligent System
+
+THE NAME
+Inspired by Tony Stark's AI assistant in Marvel's Iron Man stories. This is a personal, fan-inspired project.
+
+CREATOR
+Created by Sara, entirely on an Android phone, starting on New Year's 2027.
+
+HISTORY
+It began with a wish for a futuristic assistant and a design made with ChatGPT. Claude helped write and improve the code. Then came the voice, the brain (Groq), the home screen app, memory and this sidebar.
+
+WHAT IT CAN DO
+- Listen and talk back
+- Chat and answer questions
+- Write code and documents
+- Remember important facts
+- Keep chats, notes, tasks and projects
+
+WHAT IT CANNOT DO YET
+Make or edit images, browse the web, control the phone, or wake when you say its name.`;
+const top1=section('ASSISTANT',true);
+item(top1,'✨ New Chat',newChat);
+item(top1,'🗄️ Archived Chats',archives);
+item(top1,'🧠 Memory',()=>list('facts','What I remember'));
+const cr=section('CREATE');
+item(cr,'🎨 Image Generation (soon)',()=>alert('Not connected yet. It needs an image service.'));
+item(cr,'🖌️ Image Editing (soon)',()=>alert('Not connected yet. It needs an image service.'));
+item(cr,'💻 Code Generation',()=>chat('code','Describe the code you want'));
+item(cr,'📄 Document Creation',()=>chat('document','Describe the document'));
+const org=section('ORGANISE');
+item(org,'📁 Projects',()=>list('projects','Projects'));
+item(org,'📝 Notes',()=>list('notes','Notes'));
+item(org,'✅ Task Manager',()=>list('tasks','Tasks'));
+const pr=section('PRIVACY CONTROLS');
+item(pr,'🛡️ Privacy',()=>alert('Chats, memory, notes, tasks and your key are saved on this phone. Messages and remembered facts are sent to Groq. Chrome may send your voice to Google to turn it into text.'));
+item(pr,'🔑 Brain key',setKey);
+item(pr,'🎙️ Change voice',()=>{localStorage.setItem('vo',((+localStorage.getItem('vo')||0)+1)%VOICES.length);speak('Voice: '+voiceNow()[0])});
+item(pr,'🗑️ Forget everything',()=>{if(confirm('Erase all memory and chats?')){localStorage.removeItem('facts');localStorage.removeItem('arch');memory.length=0;save()}});
+const ab=section('ABOUT');
+item(ab,'ℹ️ About JARVIS',()=>{openPanel(false);$('pClear').style.visibility='hidden';const d=document.createElement('div');d.style.cssText='white-space:pre-wrap;line-height:1.6';d.textContent=about;$('pLog').replaceChildren(d);$('pLog').scrollTop=0});
+item(nav,'✕ Close',()=>{});
+drawer.onclick=e=>{if(e.target===drawer)shut()};
+menuBtn.onclick=()=>{drawer.style.visibility='visible';nav.style.transform='none'};
 </script>
 </body>
 </html>
