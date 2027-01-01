@@ -370,6 +370,13 @@ setInterval(wake,800);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&wk){wk.abort();wk=null}});
 item(top1,'👂 Wake word on / off',()=>{const on=!wakeOn();localStorage.setItem('wake',on?'on':'off');if(!on&&wk){wk.abort();wk=null}speak(on?'Wake word on.':'Wake word off.')});
 item(org,'📇 Contacts',()=>list('contacts','Contacts. Add as: name number, e.g. mom +91XXXXXXXXXX'));
+item(org,'📥 Import contacts',async()=>{
+  if(!navigator.contacts?.select)return alert('This browser cannot import contacts. Add them under Contacts.');
+  try{const p=await navigator.contacts.select(['name','tel'],{multiple:true});
+    const add=p.filter(c=>c.name?.[0]&&c.tel?.[0]).map(c=>c.name[0].trim()+' '+c.tel[0].replace(/[^\d+]/g,''));
+    put('contacts',[...new Set([...store('contacts',[]),...add])]);alert(add.length+' contacts added.')}
+  catch(e){alert('No contacts were imported.')}
+});
 </script>
 </body>
 </html>
