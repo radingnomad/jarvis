@@ -331,15 +331,23 @@ menuBtn.onclick=()=>{drawer.style.visibility='visible';nav.style.transform='none
 const todo=store('tasks',[]);
 if(todo.length)sub('You have '+todo.length+(todo.length>1?' tasks':' task')+' waiting. Shall we pretend they do not exist?');
 const wakeOn=()=>localStorage.getItem('wake')!=='off';
+let blocked=false;
+const note=t=>document.getElementById('micCaption').textContent=t;
 function wake(){
-  if(!SR||!wakeOn()||wk||rec||document.hidden||speechSynthesis.speaking||drawer.style.visibility==='visible'||panel.style.display==='flex')return;
-  wk=new SR();wk.lang='en-IN';const me=wk;
-  me.onresult=e=>{const m=e.results[0][0].transcript.match(/\bj(a|ar|er)vis\b[,.!?]?\s*(.*)/i);if(!m)return;
-    const q=m[2].trim();if(q){setMode('thinking');sub(q);answer(q)}else{listenNext=true;speak('Yes, boss?')}};
-  me.onerror=e=>{if(e.error==='not-allowed')localStorage.setItem('wake','off')};
+  if(!SR||!wakeOn()||blocked||wk||rec||document.hidden||speechSynthesis.speaking||drawer.style.visibility==='visible'||panel.style.display==='flex')return;
+  wk=new SR();wk.lang='en-IN';wk.interimResults=true;const me=wk;
+  me.onstart=()=>note('Say “Jarvis”…');
+  me.onresult=e=>{const r=e.results[0],heard=r[0].transcript;
+    if(!r.isFinal){note('Heard: '+heard);return}
+    const m=heard.match(/\b(?:jarvis|jervis|jarves|jarwis|jarbis|travis|service)\b[,.!?]?\s*(.*)/i);
+    if(!m){note('Heard: '+heard);return}
+    const q=m[1].trim();if(q){setMode('thinking');sub(q);answer(q)}else{listenNext=true;speak('Yes, boss?')}};
+  me.onerror=e=>{if(e.error==='not-allowed'){blocked=true;note('Tap the screen once to wake my ears')}};
   me.onend=()=>{if(wk===me)wk=null};
   try{me.start()}catch(e){wk=null}
 }
+document.addEventListener('click',()=>{blocked=false});
+localStorage.removeItem('wake');
 setInterval(wake,800);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&wk){wk.abort();wk=null}});
 item(top1,'👂 Wake word on / off',()=>{const on=!wakeOn();localStorage.setItem('wake',on?'on':'off');if(!on&&wk){wk.abort();wk=null}speak(on?'Wake word on.':'Wake word off.')});
